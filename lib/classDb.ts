@@ -443,6 +443,23 @@ export async function updatePurchaseCollected(
   return { error: null };
 }
 
+export async function deletePurchase(
+  id: string
+): Promise<{ error: string | null }> {
+  const { error } = await supabase
+    .from("textbook_purchases")
+    .delete()
+    .eq("id", id);
+
+  if (error) {
+    console.error("[CS100 DB] Failed deleting purchase:", formatDbError(error));
+    return { error: error.message || "Failed deleting purchase" };
+  }
+
+  return { error: null };
+}
+
+
 export async function fetchDepartmentInfo(): Promise<DepartmentInfoRow | null> {
   const { data, error } = await supabase
     .from("department_info")

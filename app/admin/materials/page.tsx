@@ -12,6 +12,7 @@ import {
   Layers,
   Search,
   Trash2,
+  X,
   UploadCloud,
   XCircle,
 } from "lucide-react";
@@ -45,6 +46,10 @@ export default function AdminMaterialsPage() {
   const [materialType, setMaterialType] = useState("PDF Note");
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [fileInputKey, setFileInputKey] = useState(0);
+
+    const [pendingDeleteItem, setPendingDeleteItem] =
+    useState<CourseMaterialRow | null>(null);
+
 
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -218,17 +223,15 @@ export default function AdminMaterialsPage() {
   };
 
   // Delete
-  const handleDelete = async (item: CourseMaterialRow) => {
-    const confirmed = window.confirm(
-      `Delete "${item.title}"?\n\nThis material will be removed from your library.`
-    );
+    const handleConfirmDelete = async () => {
+    if (!pendingDeleteItem || deletingId) return;
 
-    if (!confirmed) return;
-
-    setDeletingId(item.id);
+    const target = pendingDeleteItem;
+    setDeletingId(target.id);
+    setStatusMsg(null);
 
     try {
-      const { error } = await deleteCourseMaterial(item);
+      const { error } = await deleteCourseMaterial(target);
 
       if (error) {
         setStatusMsg({
@@ -238,7 +241,12 @@ export default function AdminMaterialsPage() {
         return;
       }
 
-      setMaterials((prev) => prev.filter((m) => m.id !== item.id));
+      setMaterials((prev) => prev.filter((m) => m.id !== target.id));
+      setPendingDeleteItem(null);
+      setStatusMsg({
+        type: "ok",
+        text: `Removed "${target.title}" from the library.`,
+      });
     } catch (error) {
       console.error(error);
       setStatusMsg({
@@ -250,9 +258,79 @@ export default function AdminMaterialsPage() {
     }
   };
 
+
+
   return (
     <main className="materials-page">
       <Navbar />
+
+              {/* CUSTOM DELETE CONFIRMATION MODAL */}
+        {pendingDeleteItem && (
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-material-modal-title"
+            onClick={() => {
+              if (!deletingId) setPendingDeleteItem(null);
+            }}
+          >
+            <div
+              className="modal-card"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="modal-header">
+                <div className="modal-icon">
+                  <Trash2 size={18} />
+                </div>
+
+                <button
+                  type="button"
+                  className="modal-close"
+                  aria-label="Close confirmation dialog"
+                  disabled={Boolean(deletingId)}
+                  onClick={() => setPendingDeleteItem(null)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <h3 id="delete-material-modal-title" className="modal-title">
+                Delete material?
+              </h3>
+
+              <p className="modal-text">
+                This permanently removes{" "}
+                <strong>{pendingDeleteItem.title}</strong> (
+                {pendingDeleteItem.course_code} ·{" "}
+                {pendingDeleteItem.material_type}) from your course library.
+              </p>
+
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="cancel-btn"
+                  disabled={Boolean(deletingId)}
+                  onClick={() => setPendingDeleteItem(null)}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  className="confirm-delete-btn"
+                  disabled={Boolean(deletingId)}
+                  onClick={handleConfirmDelete}
+                >
+                  <Trash2 size={15} />
+                  <span>{deletingId ? "Deleting..." : "Yes, delete"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      
+
 
       <AdminGuard
         title="PDF Study Materials"
@@ -666,14 +744,16 @@ export default function AdminMaterialsPage() {
                           <span>Open PDF</span>
                         </a>
 
-                        <button
+                                                <button
                           type="button"
-                          disabled={isDeleting}
+                          disabled={Boolean(deletingId)}
                           aria-label={`Delete ${item.title}`}
                           title="Delete material"
-                          onClick={() => handleDelete(item)}
+                          onClick={() => setPendingDeleteItem(item)}
                           className="delete-button"
                         >
+
+
                           {isDeleting ? (
                             <span className="spinner dark" />
                           ) : (
@@ -1512,6 +1592,116 @@ export default function AdminMaterialsPage() {
         .footer-separator {
           color: #d0c3bc;
         }
+
+
+        /* CUSTOM DELETE MODAL */
+
+        .modal-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 60;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 18px;
+          background: rgba(39, 21, 26, 0.52);
+          backdrop-filter: blur(2px);
+        }
+
+        .modal-card {
+          width: 100%;
+          max-width: 390px;
+          background: #fffdfa;
+          border: 1px solid #e9dfd8;
+          border-radius: 18px;
+          padding: 20px;
+          box-shadow: 0 18px 42px rgba(61, 18, 25, 0.22);
+        }
+
+        .modal-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin-bottom: 12px;
+        }
+
+        .modal-icon {
+          width: 38px;
+          height: 38px;
+          border-radius: 11px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          background: #fbf1ef;
+          border: 1px solid #efddda;
+          color: #9c3939;
+        }
+
+        .modal-close {
+          width: 32px;
+          height: 32px;
+          border-radius: 9px;
+          border: 1px solid #e7ddd7;
+          background: #fbf8f4;
+          color: #66504d;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+        }
+
+        .modal-title {
+          margin: 0 0 8px;
+          font-size: 16px;
+          font-weight: 800;
+          color: #3d1219;
+        }
+
+        .modal-text {
+          margin: 0 0 18px;
+          font-size: 13px;
+          line-height: 1.55;
+          color: #6f5b57;
+        }
+
+        .modal-actions {
+          display: flex;
+          gap: 10px;
+        }
+
+        .cancel-btn,
+        .confirm-delete-btn {
+          flex: 1;
+          min-width: 0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          padding: 11px 14px;
+          border-radius: 11px;
+          font-size: 12px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .cancel-btn {
+          border: 1px solid #e4d8d1;
+          background: #f8f5f0;
+          color: #3d1219;
+        }
+
+        .confirm-delete-btn {
+          border: 1px solid #3d1219;
+          background: #3d1219;
+          color: #fff9f5;
+        }
+
+        .cancel-btn:disabled,
+        .confirm-delete-btn:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+
 
         /* RESPONSIVE */
 

@@ -13,6 +13,7 @@ import {
   Sparkles,
   FileText,
   Bell,
+  X,
 } from "lucide-react";
 import Navbar from "../../../components/Navbar";
 import AdminGuard from "../../../components/AdminGuard";
@@ -33,6 +34,9 @@ export default function AdminAnnouncementsPage() {
   const [description, setDescription] = useState("");
   const [featured, setFeatured] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDeleteNotice, setPendingDeleteNotice] =
+    useState<AnnouncementRow | null>(null);
   const [statusMsg, setStatusMsg] = useState<{
     type: "ok" | "err";
     text: string;
@@ -104,16 +108,31 @@ export default function AdminAnnouncementsPage() {
     });
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm("Are you sure you want to remove this announcement?")) {
+  const handleConfirmDelete = async () => {
+    if (!pendingDeleteNotice?.id || deletingId) return;
+
+    const targetId = pendingDeleteNotice.id;
+    setDeletingId(targetId);
+    setStatusMsg(null);
+
+    const { error } = await deleteAnnouncement(targetId);
+
+    setDeletingId(null);
+
+    if (error) {
+      setStatusMsg({
+        type: "err",
+        text: error || "Could not remove announcement.",
+      });
       return;
     }
 
-    const { error } = await deleteAnnouncement(id);
-
-    if (!error) {
-      setAnnouncements((prev) => prev.filter((a) => a.id !== id));
-    }
+    setAnnouncements((prev) => prev.filter((a) => a.id !== targetId));
+    setPendingDeleteNotice(null);
+    setStatusMsg({
+      type: "ok",
+      text: "Announcement removed from the notice board.",
+    });
   };
 
   return (
@@ -410,12 +429,15 @@ export default function AdminAnnouncementsPage() {
 
                       <button
                         type="button"
-                        onClick={() => handleDelete(item.id)}
+                        disabled={Boolean(deletingId)}
+                        onClick={() => setPendingDeleteNotice(item)}
                         className={styles.deleteNoticeBtn}
                         aria-label={`Delete announcement ${item.title}`}
                       >
                         <Trash2 size={14} />
-                        <span>Remove</span>
+                        <span>
+                          {deletingId === item.id ? "Removing..." : "Remove"}
+                        </span>
                       </button>
                     </div>
                   </article>
@@ -434,6 +456,73 @@ export default function AdminAnnouncementsPage() {
             <span>Keep your class updated</span>
           </div>
         </div>
+
+        {/* CUSTOM DELETE CONFIRMATION MODAL */}
+        {pendingDeleteNotice && (
+          <div
+            className={styles.modalBackdrop}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-notice-modal-title"
+            onClick={() => {
+              if (!deletingId) setPendingDeleteNotice(null);
+            }}
+          >
+            <div
+              className={styles.modalCard}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className={styles.modalHeader}>
+                <div className={styles.modalIcon}>
+                  <Trash2 size={18} />
+                </div>
+
+                <button
+                  type="button"
+                  className={styles.modalClose}
+                  aria-label="Close confirmation dialog"
+                  disabled={Boolean(deletingId)}
+                  onClick={() => setPendingDeleteNotice(null)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <h3 id="delete-notice-modal-title" className={styles.modalTitle}>
+                Remove announcement?
+              </h3>
+
+              <p className={styles.modalText}>
+                This permanently removes{" "}
+                <strong>{pendingDeleteNotice.title}</strong> ({pendingDeleteNotice.tag})
+                from the notice board.
+              </p>
+
+              <div className={styles.modalActions}>
+                <button
+                  type="button"
+                  className={styles.cancelButton}
+                  disabled={Boolean(deletingId)}
+                  onClick={() => setPendingDeleteNotice(null)}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.confirmDeleteButton}
+                  disabled={Boolean(deletingId)}
+                  onClick={handleConfirmDelete}
+                >
+                  <Trash2 size={15} />
+                  <span>
+                    {deletingId ? "Removing..." : "Yes, remove"}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </AdminGuard>
     </main>
   );

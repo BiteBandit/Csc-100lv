@@ -11,12 +11,14 @@ import {
   RefreshCw,
   PackageCheck,
   GraduationCap,
+  Trash2,
   X,
 } from "lucide-react";
 import Navbar from "../../../components/Navbar";
 import AdminGuard from "../../../components/AdminGuard";
 import styles from "./AdminPurchases.module.css";
 import {
+  deletePurchase,
   fetchCourses,
   fetchPurchases,
   updatePurchaseCollected,
@@ -37,6 +39,9 @@ export default function AdminPurchasesPage() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [updatingCollectedId, setUpdatingCollectedId] =
     useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDeleteRow, setPendingDeleteRow] =
+    useState<PurchaseRow | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -187,6 +192,29 @@ export default function AdminPurchasesPage() {
       console.error("Handover error:", error);
     } finally {
       setUpdatingCollectedId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDeleteRow?.id || deletingId) return;
+
+    const targetId = pendingDeleteRow.id;
+    setDeletingId(targetId);
+
+    try {
+      const { error } = await deletePurchase(targetId);
+
+      if (error) {
+        console.error("Failed to delete purchase:", error);
+        return;
+      }
+
+      setPurchases((prev) => prev.filter((item) => item.id !== targetId));
+      setPendingDeleteRow(null);
+    } catch (error) {
+      console.error("Delete error:", error);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -426,147 +454,182 @@ export default function AdminPurchasesPage() {
               ))}
             </div>
 
-            {/* STUDENT LIST */}
-            <div className={styles.purchaseList}>
-              {loading ? (
-                <div className={styles.stateBox}>
-                  <RefreshCw size={22} className={styles.spinning} />
-                  <h3>Loading purchase records</h3>
-                  <p>Fetching the latest textbook submissions...</p>
-                </div>
-              ) : visiblePurchases.length === 0 ? (
-                <div className={styles.stateBox}>
-                  <div className={styles.emptyIcon}>
-                    <Search size={22} />
-                  </div>
-                  <h3>No purchase records found</h3>
-                  <p>
-                    Try changing your search or selecting another filter.
-                  </p>
-                  {(searchQuery || courseFilter !== "ALL" || statusFilter !== "ALL") && (
-                    <button
-                      type="button"
-                      className={styles.resetFilters}
-                      onClick={() => {
-                        setSearchQuery("");
-                        setCourseFilter("ALL");
-                        setStatusFilter("ALL");
-                      }}
-                    >
-                      Clear all filters
-                    </button>
+                      {/* STUDENT LIST */}
+                <div className={styles.purchaseList}>
+                  {loading ? (
+                    <div className={styles.stateBox}>
+                      <RefreshCw size={22} className={styles.spinning} />
+                      <h3>Loading purchase records</h3>
+                      <p>Fetching the latest textbook submissions...</p>
+                    </div>
+                  ) : visiblePurchases.length === 0 ? (
+                    <div className={styles.stateBox}>
+                      <div className={styles.emptyIcon}>
+                        <Search size={22} />
+                      </div>
+                      <h3>No purchase records found</h3>
+                      <p>
+                        Try changing your search or selecting another filter.
+                      </p>
+                      {(searchQuery ||
+                        courseFilter !== "ALL" ||
+                        statusFilter !== "ALL") && (
+                        <button
+                          type="button"
+                          className={styles.resetFilters}
+                          onClick={() => {
+                            setSearchQuery("");
+                            setCourseFilter("ALL");
+                            setStatusFilter("ALL");
+                          }}
+                        >
+                          Clear all filters
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    visiblePurchases.map((row) => {
+                      const isVerified = row.status === "verified";
+                      const isCollected = Boolean(row.collected);
+                      const isBusyStatus = updatingId === row.id;
+                      const isBusyCollected = updatingCollectedId === row.id;
+                      const isBusyDelete = deletingId === row.id;
+                      const textbookLabel = getTextbookLabel(row.course_code);
+
+                      return (
+                        <article
+                          className={styles.purchaseRow}
+                          key={row.id ?? `${row.matric_no}-${row.course_code}`}
+                        >
+                          <div className={styles.cardTopBar}>
+                            <div className={styles.studentBlock}>
+                              <div className={styles.courseBadge}>
+                                <BookOpen size={15} />
+                                <span>{row.course_code}</span>
+                              </div>
+
+                              <div className={styles.studentInfo}>
+                                <div className={styles.textbookName}>
+                                  {textbookLabel}
+                                </div>
+
+                                <h3>{row.student_name}</h3>
+
+                                <div className={styles.studentMeta}>
+                                  <span className={styles.matricNumber}>
+                                    {row.matric_no}
+                                  </span>
+                                  <span className={styles.metaDivider} />
+                                  <span>{row.purchase_date}</span>
+                                </div>
+                              </div>
+                            </div>
+
+                            {row.id && (
+                              <button
+                                type="button"
+                                disabled={deletingId !== null}
+                                onClick={() => setPendingDeleteRow(row)}
+                                className={styles.deleteButton}
+                                aria-label={`Delete purchase for ${row.student_name}`}
+                                title={
+                                  isBusyDelete
+                                    ? "Deleting..."
+                                    : `Delete purchase for ${row.student_name}`
+                                }
+                              >
+                                <Trash2
+                                  size={16}
+                                  className={
+                                    isBusyDelete ? styles.spinning : ""
+                                  }
+                                />
+                              </button>
+                            )}
+                          </div>
+
+                          <div className={styles.rowRight}>
+                            <div className={styles.statusStack}>
+                              <span
+                                className={`${styles.statusBadge} ${
+                                  isVerified
+                                    ? styles.verifiedBadge
+                                    : styles.pendingBadge
+                                }`}
+                              >
+                                <span className={styles.statusDot} />
+                                {isVerified
+                                  ? "Payment verified"
+                                  : "Pending payment"}
+                              </span>
+
+                              {isVerified && (
+                                <span
+                                  className={`${styles.handoverBadge} ${
+                                    isCollected
+                                      ? styles.collectedBadge
+                                      : styles.awaitingBadge
+                                  }`}
+                                >
+                                  {isCollected ? (
+                                    <>
+                                      <BookCheck size={13} />
+                                      Collected
+                                    </>
+                                  ) : (
+                                    <>
+                                      <PackageCheck size={13} />
+                                      Awaiting handover
+                                    </>
+                                  )}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className={styles.rowActions}>
+                              {!isVerified ? (
+                                <button
+                                  type="button"
+                                  disabled={
+                                    isBusyStatus || updatingId !== null
+                                  }
+                                  onClick={() => handleMarkVerified(row)}
+                                  className={styles.verifyButton}
+                                >
+                                  <CheckCircle2 size={15} />
+                                  {isBusyStatus
+                                    ? "Verifying..."
+                                    : "Verify payment"}
+                                </button>
+                              ) : !isCollected ? (
+                                <button
+                                  type="button"
+                                  disabled={
+                                    isBusyCollected ||
+                                    updatingCollectedId !== null
+                                  }
+                                  onClick={() => handleMarkTextbookGiven(row)}
+                                  className={styles.handoverButton}
+                                >
+                                  <BookCheck size={15} />
+                                  {isBusyCollected
+                                    ? "Saving..."
+                                    : "Mark as collected"}
+                                </button>
+                              ) : (
+                                <div className={styles.completedAction}>
+                                  <CheckCircle2 size={15} />
+                                  Completed
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })
                   )}
                 </div>
-              ) : (
-                visiblePurchases.map((row) => {
-                  const isVerified = row.status === "verified";
-                  const isCollected = Boolean(row.collected);
-                  const isBusyStatus = updatingId === row.id;
-                  const isBusyCollected = updatingCollectedId === row.id;
-                  const textbookLabel = getTextbookLabel(row.course_code);
-
-                  return (
-                    <article
-                      className={styles.purchaseRow}
-                      key={row.id ?? `${row.matric_no}-${row.course_code}`}
-                    >
-                      <div className={styles.studentBlock}>
-                        <div className={styles.courseBadge}>
-                          <BookOpen size={15} />
-                          <span>{row.course_code}</span>
-                        </div>
-
-                        <div className={styles.studentInfo}>
-                          <div className={styles.textbookName}>
-                            {textbookLabel}
-                          </div>
-
-                          <h3>{row.student_name}</h3>
-
-                          <div className={styles.studentMeta}>
-                            <span className={styles.matricNumber}>
-                              {row.matric_no}
-                            </span>
-                            <span className={styles.metaDivider} />
-                            <span>{row.purchase_date}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className={styles.rowRight}>
-                        <div className={styles.statusStack}>
-                          <span
-                            className={`${styles.statusBadge} ${
-                              isVerified
-                                ? styles.verifiedBadge
-                                : styles.pendingBadge
-                            }`}
-                          >
-                            <span className={styles.statusDot} />
-                            {isVerified ? "Payment verified" : "Pending payment"}
-                          </span>
-
-                          {isVerified && (
-                            <span
-                              className={`${styles.handoverBadge} ${
-                                isCollected
-                                  ? styles.collectedBadge
-                                  : styles.awaitingBadge
-                              }`}
-                            >
-                              {isCollected ? (
-                                <>
-                                  <BookCheck size={13} />
-                                  Collected
-                                </>
-                              ) : (
-                                <>
-                                  <PackageCheck size={13} />
-                                  Awaiting handover
-                                </>
-                              )}
-                            </span>
-                          )}
-                        </div>
-
-                        <div className={styles.rowActions}>
-                          {!isVerified ? (
-                            <button
-                              type="button"
-                              disabled={isBusyStatus || updatingId !== null}
-                              onClick={() => handleMarkVerified(row)}
-                              className={styles.verifyButton}
-                            >
-                              <CheckCircle2 size={15} />
-                              {isBusyStatus ? "Verifying..." : "Verify payment"}
-                            </button>
-                          ) : !isCollected ? (
-                            <button
-                              type="button"
-                              disabled={
-                                isBusyCollected || updatingCollectedId !== null
-                              }
-                              onClick={() => handleMarkTextbookGiven(row)}
-                              className={styles.handoverButton}
-                            >
-                              <BookCheck size={15} />
-                              {isBusyCollected
-                                ? "Saving..."
-                                : "Mark as collected"}
-                            </button>
-                          ) : (
-                            <div className={styles.completedAction}>
-                              <CheckCircle2 size={15} />
-                              Completed
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })
-              )}
-            </div>
+            
 
             <footer className={styles.recordsFooter}>
               <ShieldCheck size={14} />
@@ -574,8 +637,75 @@ export default function AdminPurchasesPage() {
             </footer>
           </section>
         </div>
+
+        {/* CUSTOM DELETE CONFIRMATION MODAL */}
+        {pendingDeleteRow && (
+          <div
+            className={styles.modalBackdrop}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-modal-title"
+            onClick={() => {
+              if (!deletingId) setPendingDeleteRow(null);
+            }}
+          >
+            <div
+              className={styles.modalCard}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className={styles.modalHeader}>
+                <div className={styles.modalIcon}>
+                  <Trash2 size={18} />
+                </div>
+
+                <button
+                  type="button"
+                  className={styles.modalClose}
+                  aria-label="Close confirmation dialog"
+                  disabled={Boolean(deletingId)}
+                  onClick={() => setPendingDeleteRow(null)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <h3 id="delete-modal-title" className={styles.modalTitle}>
+                Delete student record?
+              </h3>
+
+              <p className={styles.modalText}>
+                This permanently removes{" "}
+                <strong>{pendingDeleteRow.student_name}</strong> (
+                {pendingDeleteRow.matric_no} · {pendingDeleteRow.course_code})
+                from the textbook purchase list.
+              </p>
+
+              <div className={styles.modalActions}>
+                <button
+                  type="button"
+                  className={styles.cancelButton}
+                  disabled={Boolean(deletingId)}
+                  onClick={() => setPendingDeleteRow(null)}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.confirmDeleteButton}
+                  disabled={Boolean(deletingId)}
+                  onClick={handleConfirmDelete}
+                >
+                  <Trash2 size={15} />
+                  <span>
+                    {deletingId ? "Deleting..." : "Yes, delete"}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </AdminGuard>
     </main>
   );
 }
-
